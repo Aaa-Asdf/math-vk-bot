@@ -9,6 +9,10 @@ from bot_logic import MathQuizBot, PROTECTION_MESSAGE, is_supported_input
 from config import VK_GROUP_TOKEN
 
 
+# Минимальная пауза между сообщениями от одного пользователя
+SPAM_COOLDOWN = 1.0
+
+
 def _get(obj, key, default=None):
     """Получить значение из dict или объекта."""
     if isinstance(obj, dict):
@@ -129,6 +133,9 @@ def main():
     # Отдельное состояние викторины для каждого пользователя
     bots = {}
 
+    # Время последнего обработанного сообщения для анти-спама
+    last_message_time = {}
+
     # Если Long Poll оборвется, бот переподключится сам
     while True:
         try:
@@ -152,6 +159,15 @@ def main():
 
                         if not user_id:
                             continue
+
+                        # Анти-спам: слишком частые сообщения просто игнорируем
+                        now = time.monotonic()
+                        if (
+                            user_id in last_message_time
+                            and now - last_message_time[user_id] < SPAM_COOLDOWN
+                        ):
+                            continue
+                        last_message_time[user_id] = now
 
                         if text:
                             shown_text = text

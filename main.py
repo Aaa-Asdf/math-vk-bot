@@ -1,7 +1,7 @@
 import threading
 import time
 
-from bot_logic import MathQuizBot
+from bot_logic import MathQuizBot, PROTECTION_MESSAGE, is_supported_input
 
 
 def show_options(bot):
@@ -45,14 +45,18 @@ def main():
         while True:
             user_input = input("\nВы: ").strip()
 
-            # Пустой ввод
+            # Пустой ввод и всё, что не относится к сценарию
             if not user_input:
-                print("Бот: Пожалуйста, введите команду или ответ.")
+                print("Бот:", PROTECTION_MESSAGE)
                 continue
 
             command = user_input.lower().lstrip("/")
 
             with lock:
+                if not is_supported_input(bot, user_input, extra_commands={"exit"}):
+                    print("Бот:", PROTECTION_MESSAGE)
+                    continue
+
                 if command == "start":
                     print("Бот:", bot.start())
                 elif command == "help":
@@ -70,35 +74,22 @@ def main():
                     print("Бот: До встречи!")
                     break
                 elif bot.awaiting_mode:
-                    mode_response = bot.choose_mode(command)
-                    if mode_response is not None:
-                        print("Бот:", mode_response)
-                        show_options(bot)
-                    else:
-                        print("Бот: Выберите режим: 1 - обычная, 2 - на время.")
+                    print("Бот:", bot.choose_mode(command))
+                    show_options(bot)
                 elif bot.lesson_state == "topics":
-                    lesson_response = bot.choose_lesson_topic(command)
-                    if lesson_response is not None:
-                        print("Бот:", lesson_response)
-                    else:
-                        print("Бот: Выберите тему: 1 - Площади, 2 - Дроби, 3 - Проценты.")
+                    print("Бот:", bot.choose_lesson_topic(command))
                 elif bot.lesson_state == "ask_tasks":
                     if command in ("да", "yes", "1"):
                         print("Бот:", bot.start_lesson_tasks())
-                    elif command in ("нет", "no", "0"):
-                        print("Бот:", bot.skip_lesson_tasks())
                     else:
-                        print("Бот: Ответьте «Да» или «Нет».")
+                        print("Бот:", bot.skip_lesson_tasks())
                 elif bot.lesson_state == "tasks":
                     print("Бот:", bot.check_lesson_answer(user_input))
                 elif bot.is_active and bot.current_answer is not None:
-                    if user_input.lstrip("-").isdigit():
-                        print("Бот:", bot.check_answer(user_input))
-                        show_options(bot)
-                    else:
-                        print("Бот: Я не понимаю. Введите ответ числом или команду quiz/help.")
+                    print("Бот:", bot.check_answer(user_input))
+                    show_options(bot)
                 else:
-                    print("Бот: Я не понимаю. Используйте команды quiz, lesson или help.")
+                    print("Бот:", PROTECTION_MESSAGE)
     finally:
         stop_event.set()
 

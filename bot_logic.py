@@ -4,6 +4,69 @@ import time
 from lessons import LESSONS
 
 
+# Ответ на всё, что не относится к сценарию бота
+PROTECTION_MESSAGE = (
+    "Кажется, я немного запутался...\n"
+    "Я не могу понять свободный текст или файлы вне сценария. "
+    "Чтобы я смог вам помочь, пожалуйста, введите команду."
+)
+
+# Команды, которые можно вводить в любой момент
+BASE_COMMANDS = {"start", "help", "quiz", "lesson", "score", "stop"}
+
+# Ожидаемые ответы в разных состояниях бота
+MODE_ALIASES = {
+    "1", "обычная", "обычная тренировка", "normal",
+    "2", "на время", "время", "timed",
+}
+TOPIC_ALIASES = {
+    "1", "2", "3",
+    "площади", "площадь", "площади фигур",
+    "дроби", "обыкновенные дроби",
+    "проценты", "процент",
+}
+TOPIC_ALIASES.update(lesson["title"].lower() for lesson in LESSONS)
+YES_NO_ALIASES = {"да", "yes", "1", "нет", "no", "0"}
+
+
+def _is_integer_answer(text):
+    """Проверить, что введено целое число (можно с минусом)."""
+    value = text.strip()
+    if value.startswith("-"):
+        value = value[1:]
+    return value.isdigit()
+
+
+def is_supported_input(bot, text, extra_commands=()):
+    """Проверить, относится ли сообщение к сценарию бота."""
+    text = (text or "").strip()
+    if not text:
+        return False
+
+    command = text.lower().lstrip("/")
+
+    if command in BASE_COMMANDS or command in extra_commands:
+        return True
+
+    if bot.awaiting_mode:
+        return command in MODE_ALIASES
+
+    if bot.lesson_state == "topics":
+        return command in TOPIC_ALIASES
+
+    if bot.lesson_state == "ask_tasks":
+        return command in YES_NO_ALIASES
+
+    if bot.lesson_state == "tasks":
+        # Любой текст здесь считается ответом на задание урока
+        return True
+
+    if bot.is_active and bot.current_answer is not None:
+        return _is_integer_answer(text)
+
+    return False
+
+
 class MathQuizBot:
     """Логика бота: примеры разной сложности, обычный режим и режим на время."""
 

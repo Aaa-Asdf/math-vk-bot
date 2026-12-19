@@ -5,7 +5,7 @@ from vk_api.bot_longpoll import VkBotLongPoll, VkBotEventType
 from vk_api.keyboard import VkKeyboard, VkKeyboardColor
 from vk_api.utils import get_random_id
 
-from bot_logic import MathQuizBot
+from bot_logic import MathQuizBot, PROTECTION_MESSAGE, is_supported_input
 from config import VK_GROUP_TOKEN
 
 
@@ -65,9 +65,13 @@ def send_message(vk, user_id, text, keyboard=None):
     )
 
 
-def get_response(bot, text):
+def get_response(bot, text, has_attachment=False):
     """Получить ответ бота на сообщение пользователя."""
-    command = text.lower().lstrip("/")
+    # Файлы, стикеры и любой текст вне сценария не обрабатываем
+    if has_attachment or not is_supported_input(bot, text):
+        return PROTECTION_MESSAGE
+
+    command = (text or "").strip().lower().lstrip("/")
 
     if command == "start":
         return bot.start()
@@ -84,38 +88,24 @@ def get_response(bot, text):
 
     # После команды quiz выбираем режим тренировки
     if bot.awaiting_mode:
-        mode_response = bot.choose_mode(command)
-        if mode_response is not None:
-            return mode_response
-        return "Выберите режим: «Обычная» или «На время»."
+        return bot.choose_mode(command)
 
     # Выбор темы урока
     if bot.lesson_state == "topics":
-        lesson_response = bot.choose_lesson_topic(command)
-        if lesson_response is not None:
-            return lesson_response
-        return "Выберите тему: «Площади», «Дроби» или «Проценты»."
+        return bot.choose_lesson_topic(command)
 
     # После объяснения темы выбираем: решать задания или нет
     if bot.lesson_state == "ask_tasks":
         if command in ("да", "yes", "1"):
             return bot.start_lesson_tasks()
-        if command in ("нет", "no", "0"):
-            return bot.skip_lesson_tasks()
-        return "Ответьте «Да» или «Нет»."
+        return bot.skip_lesson_tasks()
 
     # Проверка ответов на задания урока
     if bot.lesson_state == "tasks":
         return bot.check_lesson_answer(text)
 
     # Если идет тренировка и введено число, проверяем ответ
-    if bot.is_active and bot.current_answer is not None:
-        if text.lstrip("-").isdigit():
-            return bot.check_answer(text)
-        return "Я не понимаю. Введите ответ числом или команду quiz/help."
-
-    # Неизвестное сообщение вне тренировки
-    return "Я не понимаю. Используйте команды quiz, lesson или help."
+    return bot.check_answer(text.strip())
 
 
 def main():
@@ -156,17 +146,28 @@ def main():
                         user_id = _get(message, "from_id")
                         text = (_get(message, "text") or "").strip()
 
-                        if not user_id or not text:
+                        # Вложения: файл, фото, стикер и т.п.
+                        attachments = _get(message, "attachments") or []
+                        has_attachment = bool(attachments)
+
+                        if not user_id:
                             continue
 
-                        print(f"Получено сообщение от {user_id}: {text}")
+                        if text:
+                            shown_text = text
+                        elif has_attachment:
+                            shown_text = "[вложение]"
+                        else:
+                            shown_text = "[пустое сообщение]"
+
+                        print(f"Получено сообщение от {user_id}: {shown_text}")
 
                         # Создаем бота для нового пользователя
                         if user_id not in bots:
                             bots[user_id] = MathQuizBot()
 
                         bot = bots[user_id]
-                        response = get_response(bot, text)
+                        response = get_response(bot, text, has_attachment=has_attachment)
                         keyboard = make_keyboard(bot)
 
                         try:
